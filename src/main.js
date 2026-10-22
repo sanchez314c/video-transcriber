@@ -333,15 +333,12 @@ class VideoTranscriberApp {
 
     ipcMain.handle('export-transcript', async (_event, payload) => {
       if (!payload || typeof payload !== 'object') throw new Error('payload required');
-      const { content, suggestedFilename, format = 'md', targetPath } = payload;
+      const { content, suggestedFilename, format = 'md' } = payload;
       if (typeof content !== 'string' || !content) throw new Error('content required');
 
-      if (typeof targetPath === 'string' && targetPath) {
-        if (!path.isAbsolute(targetPath)) throw new Error('targetPath must be absolute');
-        if (targetPath.includes('..')) throw new Error('targetPath contains traversal');
-        await fs.writeFile(targetPath, content, 'utf8');
-        return { saved: true, path: targetPath };
-      }
+      // security: renderer-supplied destination path removed - it allowed arbitrary
+      // file writes from a compromised renderer; every export now goes through the
+      // showSaveDialog below, so the user always authorizes the destination.
 
       const filters = format === 'txt'
         ? [{ name: 'Plain Text', extensions: ['txt'] }]

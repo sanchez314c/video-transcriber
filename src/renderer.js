@@ -107,13 +107,16 @@ class VideoTranscriberUI {
     const polished = await this.polishIfEnabled(data.transcript);
     if (polished) {
       const polishedPath = data.transcriptPath.replace(/\.md$/i, '.polished.md');
-      await window.electronAPI.exportTranscript({
+      const saved = await window.electronAPI.exportTranscript({
         content: polished,
-        suggestedFilename: null,
+        suggestedFilename: polishedPath.replace(/\.(md|txt)$/i, ''),
         format: 'md',
-        targetPath: polishedPath,
       });
-      this.log(`Polished transcript saved: ${polishedPath}`, 'success');
+      if (saved && saved.saved && saved.path) {
+        this.log(`Polished transcript saved: ${saved.path}`, 'success');
+      } else {
+        this.log('Polished transcript export canceled', 'warning');
+      }
     }
     this.setProgress(100, 'Done');
   }
