@@ -5,6 +5,9 @@ const { SelfContainedTranscriber } = require('./self-contained-transcriber');
 const { UrlTranscriber } = require('./url-transcriber');
 const { VIDEO_EXTENSIONS } = require('./constants');
 const apiStack = require('./api-stack');
+const { detectWindowChrome, usesAppDrawnResize, needsX11ForAppResize } = require('./window-chrome');
+const { sanitizeBounds } = require('./window-resize');
+const { HyprlandWindowControls, execFilePort } = require('./hyprland-window-controls');
 
 // Enable live reload for development
 if (process.argv.includes('--dev')) {
@@ -23,6 +26,15 @@ class VideoTranscriberApp {
     this.urlTranscriber = new UrlTranscriber({ appRoot, whisperTranscriber: this.transcriber });
     this.isTranscribing = false;
     this.activeUrlJobs = new Map();
+
+    // Who draws the window edge (see window-chrome.js). On Hyprland the compositor
+    // owns the edge and shadow, and Electron's minimize/maximize do nothing — the
+    // desktop's own commands, addressed to this window, do the job instead.
+    this.windowChrome = detectWindowChrome(process.platform, process.env);
+    this.compositorWindowControls =
+      this.windowChrome === 'compositor'
+        ? new HyprlandWindowControls(execFilePort, process.pid)
+        : undefined;
   }
 
   createWindow() {
@@ -38,7 +50,9 @@ class VideoTranscriberApp {
       transparent: true,
       backgroundColor: '#00000000',
       hasShadow: false,
-      resizable: true,
+      // App-drawn chrome: the system border sits in the transparent margin, so the
+      // renderer's own grab strips (renderer-resize.js) do the resizing instead.
+      resizable: !usesAppDrawnResize(process.platform, this.windowChrome),
       roundedCorners: true,
       ...(isMac ? { titleBarStyle: 'hiddenInset' } : {}),
       webPreferences: {
@@ -69,11 +83,15 @@ class VideoTranscriberApp {
 
   setupIPC() {
     // Window control IPC handlers
-    ipcMain.handle('window-minimize', () => {
+    // On Hyprland the compositor controls are tried first (see hyprland-window-controls.js);
+    // anywhere else, or when they fail, Electron's own minimize()/maximize() apply.
+    ipcMain.handle('window-minimize', async () => {
+      if (await this.tryCompositorControl('minimize')) return;
       if (this.mainWindow) this.mainWindow.minimize();
     });
 
-    ipcMain.handle('window-maximize', () => {
+    ipcMain.handle('window-maximize', async () => {
+      if (await this.tryCompositorControl('toggleMaximize')) return;
       if (this.mainWindow) {
         this.mainWindow.isMaximized() ? this.mainWindow.unmaximize() : this.mainWindow.maximize();
       }
@@ -81,6 +99,20 @@ class VideoTranscriberApp {
 
     ipcMain.handle('window-close', () => {
       if (this.mainWindow) this.mainWindow.close();
+    });
+
+    // App-drawn resize (renderer-resize.js) reads and applies window bounds.
+    // Matches minWidth/minHeight in createWindow().
+    const MIN_WINDOW_SIZE = { width: 800, height: 600 };
+
+    ipcMain.handle('window:get-bounds', () => {
+      if (this.mainWindow) return this.mainWindow.getBounds();
+      return null;
+    });
+
+    ipcMain.handle('window:set-bounds', (_event, value) => {
+      const bounds = sanitizeBounds(value, MIN_WINDOW_SIZE);
+      if (bounds && this.mainWindow) this.mainWindow.setBounds(bounds);
     });
 
     // Select folder dialog
@@ -354,13 +386,37 @@ class VideoTranscriberApp {
     });
   }
 
+  /** Desktop-specific minimize/maximize (Hyprland); false = fall back to Electron. */
+  async tryCompositorControl(action) {
+    if (!this.compositorWindowControls) return false;
+    try {
+      return await this.compositorWindowControls[action]();
+    } catch {
+      return false;
+    }
+  }
+
   init() {
     // Linux: transparency and sandbox compatibility flags
     // Use disable-gpu-compositing NOT disable-gpu (full GPU disable breaks rendering)
     if (process.platform === 'linux') {
       app.commandLine.appendSwitch('no-sandbox');
       app.commandLine.appendSwitch('enable-transparent-visuals');
-      app.commandLine.appendSwitch('disable-gpu-compositing');
+
+      // Native Wayland cannot move a window, so left/top app-drawn resize would fail.
+      // Desktops that need app-drawn resize (GNOME, KDE...) run through XWayland instead.
+      // Must run before app ready.
+      if (needsX11ForAppResize(process.platform, process.env)) {
+        app.commandLine.appendSwitch('ozone-platform', 'x11');
+      }
+
+      // Known trap: with show:false + ready-to-show, disable-gpu-compositing keeps a
+      // native-Wayland (Hyprland) window from ever compositing a first frame, so
+      // ready-to-show never fires and the window never appears. Skip it when the
+      // compositor owns the chrome (Hyprland); XWayland desktops still need it.
+      if (this.windowChrome !== 'compositor') {
+        app.commandLine.appendSwitch('disable-gpu-compositing');
+      }
     }
 
     // Handle app ready

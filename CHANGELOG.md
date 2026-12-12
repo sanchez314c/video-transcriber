@@ -5,7 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 2026-04-21 — Real Whisper + API Stack LITE
+## [Unreleased] - 2026-12-12 — Window fix (desktop-aware chrome) + Electron 45
+
+### Changed — Desktop-aware window chrome
+
+- New `src/window-chrome.js` (UMD, shared by main/preload/renderer): `detectWindowChrome` — Hyprland (`HYPRLAND_INSTANCE_SIGNATURE` or `XDG_CURRENT_DESKTOP` containing Hyprland) on Linux = compositor chrome; everything else = app chrome. Plus `usesAppDrawnResize` (app chrome on Linux/Windows) and `needsX11ForAppResize`.
+- Compositor chrome (Hyprland): `html.compositor-chrome` class (set from preload-exposed `windowChrome` in `index.html`) drops the 40px transparent margin and the CSS `body::before` shadow — the window IS the panel.
+- App chrome: body padding 20px → 40px (float gap must exceed the 38px shadow extent so the halo never clips square), shadow radius 36px → 20px (= `--radius-xl`, the panel corner), softened layered shadow.
+- `disable-gpu-compositing` is now skipped when chrome is 'compositor': with `show:false` + `ready-to-show` on native Wayland (Hyprland) the hidden window never composites a first frame, so `ready-to-show` never fires and the window never appears. Kept on XWayland desktops.
+
+### Added — App-drawn resize + Hyprland window controls
+
+- New `src/window-resize.js` (UMD): `resizedBounds` resize math and `sanitizeBounds` validation (rounds, rejects malformed input, clamps to min size).
+- New `src/renderer-resize.js`: app-drawn resize grab strips on all 4 edges + 4 corners at the visible panel edge, correct cursors, rAF-throttled, min size respected. Active only where the app draws its own shadow and system resize is off (app chrome on Linux/Windows); macOS and Hyprland keep native/compositor resize.
+- `src/main.js`: `resizable:false` where app-drawn resize applies; non-Hyprland Linux starts through XWayland (`ozone-platform=x11` before ready) since native Wayland cannot move a window; new `window:get-bounds` / `window:set-bounds` IPC with validation against minWidth/minHeight (800×600).
+- New `src/hyprland-window-controls.js`: minimize/maximize on Hyprland via `hyprctl` addressed to the app's own window (matched by main-process pid) — Omarchy's `omarchy-hyprland-window-minimize` with special-workspace fallback for minimize, Lua dispatcher with classic fallback for maximize. Falls back to Electron's minimize()/maximize() elsewhere or on failure.
+- `src/preload.js` exposes `windowChrome`, `platform`, `windowGetBounds`, `windowSetBounds`.
+
+### Changed — Electron 45
+
+- Electron `^28.0.0` → `^45.7.0` (Chromium 156 carries the upstream fix for windows shrinking on monitors scaled below 1.0; verified on both AOC 0.75 monitors). No scale workarounds added.
+
+
 
 ### Added — Real Transcription Engine
 

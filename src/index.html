@@ -9,6 +9,14 @@
     />
     <title>Omni-platform Video Transcription</title>
     <link rel="stylesheet" href="styles.css" />
+    <script>
+      // Compositor chrome (Hyprland, see window-chrome.js): the window IS the panel —
+      // styles.css drops the transparent margin and the CSS shadow under this class.
+      // The preload has already run by the time any page script executes.
+      if (window.electronAPI && window.electronAPI.windowChrome === 'compositor') {
+        document.documentElement.classList.add('compositor-chrome');
+      }
+    </script>
   </head>
   <body>
     <script>
@@ -265,8 +273,11 @@
     </div>
     <!-- /.app-container -->
 
+    <script src="window-chrome.js"></script>
+    <script src="window-resize.js"></script>
     <script src="renderer.js"></script>
     <script src="ai-modal.js"></script>
+    <script src="renderer-resize.js"></script>
     <script>
       // Final cleanup of any stray text nodes
       setTimeout(() => {

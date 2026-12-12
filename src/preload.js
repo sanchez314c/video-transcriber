@@ -1,12 +1,20 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const { detectWindowChrome } = require('./window-chrome');
 
 // Expose protected methods that allow the renderer process to use
 // the ipcRenderer without exposing the entire object
 contextBridge.exposeInMainWorld('electronAPI', {
+  // Window chrome: who draws the frameless window's edge (see window-chrome.js).
+  // The preload is not bundled, so process.env is intact here.
+  windowChrome: detectWindowChrome(process.platform, process.env),
+  platform: process.platform,
+
   // Window controls
   windowMinimize: () => ipcRenderer.invoke('window-minimize'),
   windowMaximize: () => ipcRenderer.invoke('window-maximize'),
   windowClose: () => ipcRenderer.invoke('window-close'),
+  windowGetBounds: () => ipcRenderer.invoke('window:get-bounds'),
+  windowSetBounds: (bounds) => ipcRenderer.invoke('window:set-bounds', bounds),
 
   // Folder operations
   selectFolder: () => ipcRenderer.invoke('select-folder'),

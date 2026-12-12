@@ -136,23 +136,23 @@ body {
 }
 
 /* Rounded window shadow (Neo-Noir spec Rule 5).
-   Pseudo-element border-radius is LARGER than .app-container's to preserve
-   corner curvature as the shadow blur diffuses outward. */
+   Shadow radius equals .app-container's corner (--radius-xl) so the halo follows the
+   panel curvature; the 40px margin keeps it from ever clipping square. */
 body::before {
   content: '';
   position: fixed;
-  inset: 20px;
-  border-radius: 36px;
+  inset: 40px;
+  border-radius: 20px; /* = --radius-xl, the panel corner */
   box-shadow:
-    0 4px 8px rgba(0, 0, 0, 0.4),
-    0 8px 20px rgba(0, 0, 0, 0.45),
-    0 14px 36px rgba(0, 0, 0, 0.35);
+    0 1px 3px rgba(0, 0, 0, 0.30),
+    0 6px 14px -2px rgba(0, 0, 0, 0.32),
+    0 14px 30px -6px rgba(0, 0, 0, 0.38);
   pointer-events: none;
   z-index: -1;
 }
 
 body {
-  padding: 20px; /* THE FLOAT GAP — desktop visible behind + room for shadow */
+  padding: 40px; /* float gap: must exceed the shadow extent (38px) or the window edge clips it square */
   height: 100vh;
   box-sizing: border-box;
   overflow: hidden;
@@ -166,6 +166,17 @@ body {
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Compositor chrome (Hyprland, see window-chrome.js): the window IS the panel. The
+   compositor rounds the corners and draws the shadow outside the window, so the
+   resize grab sits on the visible edge. A transparent CSS margin would push the
+   grab zone 40px outside. */
+html.compositor-chrome body {
+  padding: 0;
+}
+html.compositor-chrome body::before {
+  display: none;
 }
 
 /* ── DRAG REGIONS ─────────────────────────────────────────────── */
