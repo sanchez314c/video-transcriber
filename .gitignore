@@ -240,3 +240,5 @@ dist/
 
 # macOS resource forks
 ._*
+!.env.example
+.venv/
