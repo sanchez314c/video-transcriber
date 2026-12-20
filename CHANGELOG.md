@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Electron `^28.0.0` → `^45.7.0` (Chromium 156 carries the upstream fix for windows shrinking on monitors scaled below 1.0; verified on both AOC 0.75 monitors). No scale workarounds added.
 
+### Added — Keyboard zoom (main process)
+
+- New `src/zoom-shortcuts.js`, ported from meta-mover's `ZoomShortcuts` (commit 65b0092): `nextZoomLevel` pure helper + `attachZoomShortcuts`. Ctrl+= / Ctrl+- / Ctrl+0 (Cmd on macOS) handled via `before-input-event`, key-value based (`-`/`_`/`Subtract`, `=`/`+`/`Add`, `0`) so Linux layouts that report Ctrl+- differently still zoom out. Zoom level clamped to [-3, 4] in 0.5 steps; Ctrl+0 resets. Does not rely on Electron's default menu zoom (the app has no zoom UI, keys alone suffice per brief).
+- Attach is global, not per-window: `main.js` hooks `app.on('web-contents-created')` and attaches to every `window`/`browserView`/`webview` webContents (merged into the existing security hook; the earlier main-window-only attach was removed so the surface is never double-attached). Keys go to whichever view has focus, so this covers future views even though the app currently has none.
+
 
 
 ### Added — Real Transcription Engine

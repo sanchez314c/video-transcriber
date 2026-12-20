@@ -8,6 +8,7 @@ const apiStack = require('./api-stack');
 const { detectWindowChrome, usesAppDrawnResize, needsX11ForAppResize } = require('./window-chrome');
 const { sanitizeBounds } = require('./window-resize');
 const { HyprlandWindowControls, execFilePort } = require('./hyprland-window-controls');
+const { attachZoomShortcuts } = require('./zoom-shortcuts');
 
 // Enable live reload for development
 if (process.argv.includes('--dev')) {
@@ -439,8 +440,16 @@ class VideoTranscriberApp {
       }
     });
 
-    // Security: Prevent new window creation
+    // Security: Prevent new window creation. Also the global zoom hook: keys go
+    // to whichever webContents has focus, so zoom (Ctrl+= / Ctrl+- / Ctrl+0, Cmd
+    // on macOS, handled by key value for odd Linux layouts — see
+    // zoom-shortcuts.js) must attach to every window/browserView/webview as it
+    // is created, not just the main window's webContents.
     app.on('web-contents-created', (event, contents) => {
+      if (['window', 'browserView', 'webview'].includes(contents.getType())) {
+        attachZoomShortcuts(contents, process.platform);
+      }
+
       contents.setWindowOpenHandler(({ url }) => {
         try {
           const parsed = new URL(url);
